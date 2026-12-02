@@ -112,7 +112,7 @@ a{color:inherit}
 @media(hover:hover){.card:hover{transform:translateY(-3px);box-shadow:0 16px 30px -18px rgba(15,76,58,.45)}}
 .shot{position:relative;flex:0 0 auto;aspect-ratio:1/1;background:var(--cream)}
 .shot img{width:100%;height:100%;object-fit:cover}
-.ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;width:100%;height:100%}
+.ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;width:100%;height:100%;background:linear-gradient(150deg,#14513E,#0B3D2E)}
 .ph-dates{background:linear-gradient(150deg,#0F4C3A,#0A3527)}
 .ph-oils{background:linear-gradient(150deg,#14513E,#0B3D2E)}
 .ph-sauces{background:linear-gradient(150deg,#123F31,#0A2F24)}
@@ -162,9 +162,11 @@ a{color:inherit}
 
 /* ===== الهيدر والشعار ===== */
 .topbar{position:sticky;top:0;z-index:30;background:var(--emerald);color:var(--cream);border-bottom:1px solid rgba(212,175,55,.35)}
-.topbar .in{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1040px;margin:0 auto;padding:8px 16px;min-height:64px}
+.topbar .in{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1040px;margin:0 auto;padding:8px 16px;min-height:64px;flex-wrap:nowrap}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
-.brand .logo img{display:block;flex:none;height:52px;width:auto}
+.brand .logo img{display:block;flex:none;height:78px;width:auto;max-width:100px;object-fit:contain}
+@media (max-width:520px){.brand .logo img{height:62px;max-width:80px}.brand{gap:8px}.brand .ar{font-size:16px}.topbar .in{gap:8px;padding:6px 12px}}
+@media (max-width:360px){.brand .logo img{height:54px;max-width:70px}.brand .en{display:none}}
 .brand .ar{display:block;font-size:18px;font-weight:800;line-height:1.2;color:var(--gold)}
 .brand .en{display:block;font-size:10px;font-weight:600;letter-spacing:.25em;color:rgba(253,251,247,.7)}
 .tb-actions{display:flex;align-items:center;gap:6px}
@@ -236,7 +238,7 @@ body{padding-bottom:84px}
 </head>
 <body>
 <header class="topbar"><div class="in">
-  <a class="brand" href="#top" id="brandLink" aria-label="سيدال فودز"><span class="logo"><img id="brandLogo" src="logo.png" alt="شعار الموقع" width="39" height="52"></span><span><span class="ar" id="brandAr">سيدال فودز</span><span class="en" id="brandEn">SEDAL&nbsp;FOODS</span></span></a>
+  <a class="brand" href="#top" id="brandLink" aria-label="سيدال فودز"><span class="logo"><img id="brandLogo" src="logo.png" alt="شعار الموقع"></span><span><span class="ar" id="brandAr">سيدال فودز</span><span class="en" id="brandEn">SEDAL&nbsp;FOODS</span></span></a>
   <div class="tb-actions">
     <a class="tb-link" href="#contact">تواصل معنا</a>
     <a class="tb-link tb-admin" href="admin.html" title="دخول المسؤول" aria-label="دخول المسؤول"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></a>
@@ -725,6 +727,64 @@ body{padding-bottom:84px}
    "photo": "images/p46.jpg",
    "alt": "أكواب عصير جرجير أخضر بجانب أوراق الجرجير"
   }
+ ],
+ "categories": [
+  {
+   "key": "dates",
+   "name": "التمور الفاخرة",
+   "name_en": null,
+   "subs": [
+    {
+     "key": "egypt",
+     "name": "مصرية"
+    },
+    {
+     "key": "saudi",
+     "name": "سعودية"
+    }
+   ]
+  },
+  {
+   "key": "oils",
+   "name": "الزيوت الطبيعية",
+   "name_en": null,
+   "subs": [
+    {
+     "key": "food",
+     "name": "غذائية وعلاجية"
+    },
+    {
+     "key": "care",
+     "name": "عناية وتجميل"
+    }
+   ]
+  },
+  {
+   "key": "sauces",
+   "name": "الصوصات والمياه العطرية",
+   "name_en": null,
+   "subs": [
+    {
+     "key": "sauce",
+     "name": "الصوصات"
+    },
+    {
+     "key": "water",
+     "name": "مياه وخل"
+    }
+   ]
+  },
+  {
+   "key": "flours",
+   "name": "الدقيق البديل والصحي",
+   "name_en": null,
+   "subs": [
+    {
+     "key": "flour",
+     "name": "دقيق"
+    }
+   ]
+  }
  ]
 }
 </script>
@@ -738,19 +798,17 @@ body{padding-bottom:84px}
    رابط ينتهي بـ #traders يفتح صفحة التجار مباشرة.
    ===================================================================== */
 
-const CATEGORIES = [
-    { id:'dates', name:'التمور الفاخرة', subs:[{id:'egypt',name:'مصرية'}, {id:'saudi',name:'سعودية'}] },
-    { id:'oils', name:'الزيوت الطبيعية', subs:[{id:'food',name:'غذائية وعلاجية'}, {id:'care',name:'عناية وتجميل'}] },
-    { id:'sauces', name:'الصوصات والمياه العطرية', subs:[{id:'sauce',name:'الصوصات'}, {id:'water',name:'مياه وخل'}] },
-    { id:'flours', name:'الدقيق البديل والصحي', subs:[{id:'flour',name:'دقيق'}] },
-];
-
 const STORE = JSON.parse(document.getElementById('store-data').textContent);
+// الأقسام بتيجي من جدول categories في Supabase (بتتعدل من لوحة الإدارة). النسخة المدمجة هي الاحتياطي.
+const buildCategories = (rows) => rows.map(c => ({ id: c.key, name: c.name, nameEn: c.name_en || '',
+  subs: (c.subs || []).map(x => ({ id: x.key, name: x.name })) }));
+let CATEGORIES = buildCategories(STORE.categories || []);
+
 let PRODUCTS = STORE.products;
 let WHATSAPP = STORE.whatsapp;
 let SITE_NAME = STORE.site_name || 'سيدال فودز';
 
-const catWord = { dates:'تمور', oils:'زيوت', sauces:'صوصات', flours:'دقيق' };
+const catWord = (key) => (CATEGORIES.find(c => c.id === key) || {}).name || '';
 const wa = (text) => 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(text);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const countOf = (cat, sub) => PRODUCTS.filter(p => p.cat === cat && (!sub || p.sub === sub)).length;
@@ -764,7 +822,7 @@ function card(p) {
   const shot = p.photo
     ? '<img src="' + p.photo + '" alt="' + esc(p.alt || p.name) + '" loading="lazy">'
     : '<div class="ph ph-' + p.cat + '" aria-hidden="true"><span class="letter">' + esc(letterOf(p.name)) +
-      '</span><span class="cat">' + catWord[p.cat] + '</span></div>';
+      '</span><span class="cat">' + esc(catWord(p.cat)) + '</span></div>';
 
   let price;
   if (wholesale) {
@@ -801,20 +859,24 @@ function card(p) {
 }
 
 function renderChips() {
-  document.getElementById('chips').innerHTML = CATEGORIES
+  document.getElementById('chips').innerHTML = CATEGORIES.filter(c => countOf(c.id) > 0)
     .map(c => '<a class="chip" href="#' + c.id + '"><span>' + c.name + '</span><span class="n">' + countOf(c.id) + '</span></a>')
     .join('');
 }
 
 function renderCatalog() {
-  document.getElementById('catalog').innerHTML = CATEGORIES.map(c =>
-    '<section class="section" id="' + c.id + '">' +
-      '<div class="sec-head"><h2>' + c.name + '</h2><span class="sec-count">' + countLabel(countOf(c.id)) + '</span></div>' +
-      c.subs.map(s =>
-        '<div class="sub"><h3>' + s.name + '</h3><div class="grid">' +
-        PRODUCTS.filter(p => p.cat === c.id && p.sub === s.id).map(card).join('') +
-        '</div></div>').join('') +
-    '</section>').join('');
+  const grid = (list) => '<div class="grid">' + list.map(card).join('') + '</div>';
+  document.getElementById('catalog').innerHTML = CATEGORIES.filter(c => countOf(c.id) > 0).map(c => {
+    const inCat = PRODUCTS.filter(p => p.cat === c.id);
+    const known = new Set(c.subs.map(x => x.id));
+    const loose = inCat.filter(p => !p.sub || !known.has(p.sub)); // من غير قسم فرعي
+    return '<section class="section" id="' + esc(c.id) + '">' +
+      '<div class="sec-head"><h2>' + esc(c.name) + '</h2><span class="sec-count">' + countLabel(inCat.length) + '</span></div>' +
+      (loose.length ? '<div class="sub">' + grid(loose) + '</div>' : '') +
+      c.subs.filter(x => inCat.some(p => p.sub === x.id)).map(x =>
+        '<div class="sub"><h3>' + esc(x.name) + '</h3>' + grid(inCat.filter(p => p.sub === x.id)) + '</div>').join('') +
+    '</section>';
+  }).join('');
 }
 
 function render() {
@@ -1021,7 +1083,13 @@ async function loadRemote() {
   const h = { apikey: window.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + window.SUPABASE_ANON_KEY };
   const get = (path) => fetch(window.SUPABASE_URL + '/rest/v1/' + path, { headers: h }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); });
   try {
-    const [settings, products] = await Promise.all([get('site_settings?select=*&id=eq.1'), get('products?select=*&order=sort_order.asc,id.asc')]);
+    const [settings, products, cats, subs] = await Promise.all([
+      get('site_settings?select=*&id=eq.1'), get('products?select=*&order=sort_order.asc,id.asc'),
+      get('categories?select=*&order=sort_order.asc,key.asc').catch(() => null), // لو ميجريشن الأقسام لسه متشغلش نفضل على الأقسام المدمجة
+      get('subcategories?select=*&order=sort_order.asc,id.asc').catch(() => null)]);
+    if (Array.isArray(cats) && cats.length) {
+      CATEGORIES = buildCategories(cats.map(c => ({ ...c, subs: (subs || []).filter(x => x.category_key === c.key) })));
+    }
     if (settings[0]) {
       SITE_NAME = settings[0].site_name || SITE_NAME;
       WHATSAPP = settings[0].whatsapp || WHATSAPP;
