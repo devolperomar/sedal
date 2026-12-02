@@ -44,6 +44,9 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .login{max-width:380px;margin:40px auto}
 .notice{font-size:13px;background:#fff8dc;border:1px solid #ecdc9a;border-radius:10px;padding:8px 12px}
 [hidden]{display:none!important}
+.subrow{margin-top:6px;padding-inline-start:14px;border-inline-start:3px solid var(--gold)}
+.btn[disabled]{opacity:.4;cursor:default}
+details summary{cursor:pointer;font-weight:700;color:var(--emerald)}
 </style>
 </head>
 <body>
@@ -65,6 +68,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <div id="appView" hidden>
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" data-tab="products" aria-selected="true">المنتجات</button>
+      <button class="tab" role="tab" data-tab="cats" aria-selected="false">الأقسام</button>
       <button class="tab" role="tab" data-tab="settings" aria-selected="false">إعدادات الموقع</button>
     </div>
     <div id="appMsg"></div>
@@ -84,6 +88,19 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
         </div>
         <p style="margin-bottom:0"><button class="btn" id="settingsSave">حفظ الإعدادات</button></p>
       </form>
+    </section>
+
+    <section id="catsTab" hidden>
+      <form id="catAddForm" class="card">
+        <h3 style="margin-top:0">قسم رئيسي جديد</h3>
+        <div class="grid2">
+          <div><label for="newCatName">اسم القسم</label><input id="newCatName" required maxlength="60" placeholder="مثلا: العسل"></div>
+          <div><label for="newCatEn">بالإنجليزي (اختياري)</label><input id="newCatEn" dir="ltr" maxlength="60"></div>
+        </div>
+        <p style="margin-bottom:0"><button class="btn">إضافة القسم</button></p>
+      </form>
+      <p class="hint">كل قسم رئيسي ممكن تضيف جواه أقسام فرعية (افتح «الأقسام الفرعية»). القسم أو الفرعي اللي لسه عليه منتجات مينفعش يتحذف: انقل المنتجات الأول من تبويب المنتجات. القسم الفاضي من غير منتجات مش بيظهر في الموقع.</p>
+      <div id="catsList"></div>
     </section>
 
     <section id="productsTab">
@@ -106,7 +123,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <label for="pName">اسم المنتج</label><input id="pName" required maxlength="120">
     <div class="grid2">
       <div><label for="pCat">القسم</label><select id="pCat" required></select></div>
-      <div><label for="pSub">القسم الفرعي</label><select id="pSub" required></select></div>
+      <div><label for="pSub">القسم الفرعي (اختياري)</label><select id="pSub"></select></div>
     </div>
     <div class="grid2">
       <div><label for="pPrice">سعر التجزئة (ج.م / قطعة)</label><input id="pPrice" type="number" min="0" step="0.01" inputmode="decimal"></div>
@@ -136,12 +153,7 @@ const URL_ = (window.SUPABASE_URL || '').replace(/\/$/, '');
 const KEY = window.SUPABASE_ANON_KEY || '';
 const BUCKET = 'site-assets';
 const PUBLIC_PREFIX = URL_ + '/storage/v1/object/public/' + BUCKET + '/';
-const CATS = {
-  dates:   { name: 'التمور الفاخرة', subs: { egypt: 'مصرية', saudi: 'سعودية' } },
-  oils:    { name: 'الزيوت الطبيعية', subs: { food: 'غذائية وعلاجية', care: 'عناية وتجميل' } },
-  sauces:  { name: 'الصوصات والمياه العطرية', subs: { sauce: 'الصوصات', water: 'مياه وخل' } },
-  flours:  { name: 'الدقيق البديل والصحي', subs: { flour: 'دقيق' } },
-};
+let CATS = {}; // key -> { name, subs: { key: name } } من جدول categories/subcategories
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const show = (el, on) => { el.hidden = !on; };
@@ -175,6 +187,7 @@ async function api(path, opts = {}) {
   let j = null; try { j = text ? JSON.parse(text) : null; } catch (e) {}
   if (!r.ok) {
     const m = (j && (j.message || j.error || j.msg)) || text || ('خطأ ' + r.status);
+    if (j && j.code === '23503') throw new Error('ده لسه مربوط بمنتجات، انقلها لقسم تاني الأول.');
     if (r.status === 409 || /duplicate key/i.test(m)) throw new Error('الاسم ده موجود قبل كده، اختار اسم مختلف.');
     if (r.status === 401 || r.status === 403 || /row-level security/i.test(m)) throw new Error('مفيش صلاحية. تأكد إن حسابك مضاف كأدمن (admin_users).');
     throw new Error(m);
@@ -227,7 +240,9 @@ async function boot() {
     if (!me.length) { saveSession(null); show($('loginView'), true); note($('loginMsg'), 'الحساب ده مش مضاف كأدمن.', 'err'); return; }
   } catch (e) { saveSession(null); show($('loginView'), true); note($('loginMsg'), e.message, 'err'); return; }
   show($('loginView'), false); show($('appView'), true); show($('logoutBtn'), true);
-  await Promise.all([loadSettings(), loadProducts()]);
+  await loadSettings();
+  try { await loadCategories(); } catch (e) { note($('appMsg'), 'تعذر تحميل الأقسام. شغّل migration-2-categories.sql في Supabase الأول. (' + e.message + ')', 'err'); }
+  await loadProducts();
 }
 $('loginView').addEventListener('submit', async (e) => {
   e.preventDefault(); $('loginBtn').disabled = true; note($('loginMsg'), '');
@@ -238,7 +253,7 @@ $('loginView').addEventListener('submit', async (e) => {
 $('logoutBtn').addEventListener('click', () => { saveSession(null); location.reload(); });
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
   document.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
-  show($('productsTab'), t.dataset.tab === 'products'); show($('settingsTab'), t.dataset.tab === 'settings'); note($('appMsg'), '');
+  show($('productsTab'), t.dataset.tab === 'products'); show($('settingsTab'), t.dataset.tab === 'settings'); show($('catsTab'), t.dataset.tab === 'cats'); note($('appMsg'), '');
 }));
 
 /* ===== إعدادات الموقع ===== */
@@ -281,15 +296,21 @@ $('settingsForm').addEventListener('submit', async (e) => {
 /* ===== المنتجات ===== */
 let products = [];
 const fmt = (n) => n == null ? 'بدون سعر' : (Math.round(n * 100) / 100).toLocaleString('en-US') + ' ج.م';
-$('catFilter').innerHTML += Object.entries(CATS).map(([k, c]) => '<option value="' + k + '">' + c.name + '</option>').join('');
-$('pCat').innerHTML = Object.entries(CATS).map(([k, c]) => '<option value="' + k + '">' + c.name + '</option>').join('');
+const catName = (k) => (CATS[k] || { name: k }).name;
+function fillCatSelects() {
+  const keep = $('catFilter').value;
+  const opts = Object.entries(CATS).map(([k, c]) => '<option value="' + esc(k) + '">' + esc(c.name) + '</option>').join('');
+  $('catFilter').innerHTML = '<option value="">كل الأقسام</option>' + opts; $('catFilter').value = CATS[keep] ? keep : '';
+  $('pCat').innerHTML = opts;
+}
 function fillSubs(cat, sel) {
-  $('pSub').innerHTML = Object.entries(CATS[cat].subs).map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join('');
-  if (sel) $('pSub').value = sel;
+  const subsOf = (CATS[cat] || { subs: {} }).subs;
+  $('pSub').innerHTML = '<option value="">بدون قسم فرعي</option>' + Object.entries(subsOf).map(([k, n]) => '<option value="' + esc(k) + '">' + esc(n) + '</option>').join('');
+  $('pSub').value = sel && subsOf[sel] ? sel : '';
 }
 $('pCat').addEventListener('change', () => fillSubs($('pCat').value));
 
-async function loadProducts() { products = await rest('products?select=*&order=sort_order.asc,id.asc'); renderList(); }
+async function loadProducts() { products = await rest('products?select=*&order=sort_order.asc,id.asc'); renderList(); renderCats(); }
 function renderList() {
   const q = $('search').value.trim(), cf = $('catFilter').value;
   const rows = products.filter((p) => (!cf || p.cat === cf) && (!q || p.name.includes(q)));
@@ -297,7 +318,7 @@ function renderList() {
   $('list').innerHTML = rows.map((p) =>
     '<div class="item"><img class="thumb" src="' + esc(imgSrc(p.photo)) + '" alt="" ' + (p.photo ? '' : 'style="visibility:hidden"') + '>' +
     '<div class="grow"><b>' + esc(p.name) + (p.best ? ' <span class="tag">الأكثر مبيعا</span>' : '') + '</b>' +
-    '<small>' + esc(CATS[p.cat].name) + ' · تجزئة: ' + fmt(p.price) + ' · كرتونة' + (p.pack ? ' (' + p.pack + ')' : '') + ': ' + fmt(p.ws) + '</small></div>' +
+    '<small>' + esc(catName(p.cat)) + ' · تجزئة: ' + fmt(p.price) + ' · كرتونة' + (p.pack ? ' (' + p.pack + ')' : '') + ': ' + fmt(p.ws) + '</small></div>' +
     '<button class="btn ghost sm" data-edit="' + p.id + '">تعديل</button><button class="btn danger sm" data-del="' + p.id + '">حذف</button></div>').join('')
     || '<p class="hint">مفيش منتجات مطابقة.</p>';
 }
@@ -318,7 +339,7 @@ function openForm(p) {
   editing = p || null; pFile = null; pPhoto = p ? p.photo : null; note($('dlgMsg'), ''); $('pFile').value = '';
   $('dlgTitle').textContent = p ? 'تعديل منتج' : 'منتج جديد';
   $('pName').value = p ? p.name : '';
-  $('pCat').value = p ? p.cat : 'oils'; fillSubs($('pCat').value, p ? p.sub : null);
+  $('pCat').value = p ? p.cat : ($('catFilter').value || Object.keys(CATS)[0] || ''); fillSubs($('pCat').value, p ? p.sub : null);
   $('pPrice').value = p && p.price != null ? p.price : ''; $('pWs').value = p && p.ws != null ? p.ws : '';
   $('pPack').value = p && p.pack != null ? p.pack : (p ? '' : 12);
   $('pSort').value = p ? p.sort_order : (products.reduce((m, x) => Math.max(m, x.sort_order), 0) + 1);
@@ -338,11 +359,12 @@ $('pForm').addEventListener('submit', async (e) => {
   e.preventDefault(); $('pSave').disabled = true; note($('dlgMsg'), '');
   try {
     const row = {
-      name: $('pName').value.trim(), cat: $('pCat').value, sub: $('pSub').value,
+      name: $('pName').value.trim(), cat: $('pCat').value, sub: $('pSub').value || null,
       price: numOrNull($('pPrice').value), ws: numOrNull($('pWs').value), pack: numOrNull($('pPack').value),
       sort_order: parseInt($('pSort').value || '0', 10), best: $('pBest').checked, alt: $('pAlt').value.trim() || null,
     };
     if (!row.name) throw new Error('اكتب اسم المنتج');
+    if (!row.cat) throw new Error('اختار القسم (أضف قسم من تبويب الأقسام لو مفيش)');
     const oldPhoto = editing ? editing.photo : null;
     row.photo = pPhoto;
     if (pFile) row.photo = await uploadImage(pFile, 'products', { max: 1000, type: 'image/jpeg' });
@@ -351,6 +373,102 @@ $('pForm').addEventListener('submit', async (e) => {
     $('dlg').close(); await loadProducts(); note($('appMsg'), editing ? 'تم حفظ التعديل.' : 'تمت إضافة المنتج.', 'ok');
   } catch (err) { note($('dlgMsg'), err.message, 'err'); }
   finally { $('pSave').disabled = false; }
+});
+
+/* ===== الأقسام (مستويين: قسم رئيسي + أقسام فرعية) ===== */
+let cats = [], subs = [];
+const openCats = new Set();
+const newKey = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+async function loadCategories() {
+  cats = await rest('categories?select=*&order=sort_order.asc,key.asc');
+  subs = await rest('subcategories?select=*&order=sort_order.asc,id.asc');
+  CATS = {};
+  cats.forEach((c) => { CATS[c.key] = { name: c.name, subs: {} }; });
+  subs.forEach((x) => { if (CATS[x.category_key]) CATS[x.category_key].subs[x.key] = x.name; });
+  fillCatSelects(); renderList(); renderCats();
+}
+function renderCats() {
+  $('catsList').innerHTML = cats.map((c, i) => {
+    const n = products.filter((p) => p.cat === c.key).length;
+    const cs = subs.filter((x) => x.category_key === c.key);
+    return '<div class="card" data-cat="' + esc(c.key) + '">' +
+      '<div class="row"><input class="grow" data-f="name" value="' + esc(c.name) + '" aria-label="اسم القسم" maxlength="60">' +
+      '<input class="grow" dir="ltr" data-f="name_en" value="' + esc(c.name_en || '') + '" placeholder="English" aria-label="الاسم بالإنجليزي" maxlength="60"></div>' +
+      '<div class="row" style="margin-top:8px"><span class="hint grow">' + n + ' منتج</span>' +
+      '<button class="btn ghost sm" data-act="up"' + (i === 0 ? ' disabled' : '') + ' aria-label="فوق">▲</button>' +
+      '<button class="btn ghost sm" data-act="down"' + (i === cats.length - 1 ? ' disabled' : '') + ' aria-label="تحت">▼</button>' +
+      '<button class="btn sm" data-act="save">حفظ الاسم</button><button class="btn danger sm" data-act="del">حذف</button></div>' +
+      '<details style="margin-top:10px"' + (openCats.has(c.key) ? ' open' : '') + '><summary>الأقسام الفرعية (' + cs.length + ')</summary>' +
+      cs.map((x, j) => {
+        const m = products.filter((p) => p.cat === c.key && p.sub === x.key).length;
+        return '<div class="row subrow" data-sub="' + x.id + '"><input class="grow" data-sf="name" value="' + esc(x.name) + '" aria-label="اسم القسم الفرعي" maxlength="60">' +
+          '<span class="hint">' + m + ' منتج</span>' +
+          '<button class="btn ghost sm" data-act="subup"' + (j === 0 ? ' disabled' : '') + ' aria-label="فوق">▲</button>' +
+          '<button class="btn ghost sm" data-act="subdown"' + (j === cs.length - 1 ? ' disabled' : '') + ' aria-label="تحت">▼</button>' +
+          '<button class="btn sm" data-act="subsave">حفظ</button><button class="btn danger sm" data-act="subdel">حذف</button></div>';
+      }).join('') +
+      '<div class="row subrow"><input class="grow" data-f="newsub" placeholder="اسم قسم فرعي جديد" maxlength="60"><button class="btn ghost sm" data-act="subadd">+ إضافة</button></div>' +
+      '</details></div>';
+  }).join('') || '<p class="hint">مفيش أقسام لسه. أضف أول قسم من فوق.</p>';
+}
+async function runCats(fn, okMsg) {
+  note($('appMsg'), '');
+  try { await fn(); await loadCategories(); if (okMsg) note($('appMsg'), okMsg, 'ok'); }
+  catch (err) { note($('appMsg'), err.message, 'err'); }
+}
+const reorder = (list, idx, dir, table, filterKey) => {
+  const arr = list.slice(); const j = idx + dir; if (j < 0 || j >= arr.length) return Promise.resolve();
+  [arr[idx], arr[j]] = [arr[j], arr[idx]];
+  return Promise.all(arr.map((x, k) => x.sort_order === k + 1 ? null : rest(table + '?' + filterKey(x), 'PATCH', { sort_order: k + 1 })));
+};
+$('catAddForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('newCatName').value.trim(); if (!name) return;
+  runCats(async () => {
+    const max = cats.reduce((m, c) => Math.max(m, c.sort_order), 0);
+    await rest('categories', 'POST', { key: newKey('s'), name, name_en: $('newCatEn').value.trim() || null, sort_order: max + 1 });
+    $('newCatName').value = ''; $('newCatEn').value = '';
+  }, 'تمت إضافة القسم «' + name + '». دلوقتي تقدر تضيف له أقسام فرعية أو تحط فيه منتجات.');
+});
+$('catsList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const card = b.closest('[data-cat]'); const key = card.dataset.cat;
+  const c = cats.find((x) => x.key === key); const i = cats.indexOf(c);
+  const act = b.dataset.act;
+  if (card.querySelector('details').open) openCats.add(key); else openCats.delete(key);
+  const subRow = b.closest('[data-sub]'); const sub = subRow ? subs.find((x) => String(x.id) === subRow.dataset.sub) : null;
+  const siblings = subs.filter((x) => x.category_key === key);
+  if (act === 'up' || act === 'down') return runCats(() => reorder(cats, i, act === 'up' ? -1 : 1, 'categories', (x) => 'key=eq.' + encodeURIComponent(x.key)));
+  if (act === 'save') {
+    const name = card.querySelector('[data-f="name"]').value.trim();
+    if (!name) return note($('appMsg'), 'اسم القسم مينفعش يبقى فاضي', 'err');
+    return runCats(() => rest('categories?key=eq.' + encodeURIComponent(key), 'PATCH', { name, name_en: card.querySelector('[data-f="name_en"]').value.trim() || null }), 'تم حفظ اسم القسم.');
+  }
+  if (act === 'del') {
+    const n = products.filter((p) => p.cat === key).length;
+    if (n) return note($('appMsg'), 'القسم «' + c.name + '» فيه ' + n + ' منتج. انقل المنتجات لقسم تاني الأول (تبويب المنتجات > تعديل) وبعدين احذفه.', 'err');
+    if (!confirm('حذف القسم «' + c.name + '» وأقسامه الفرعية؟')) return;
+    return runCats(() => rest('categories?key=eq.' + encodeURIComponent(key), 'DELETE'), 'تم حذف القسم.');
+  }
+  if (act === 'subadd') {
+    const inp = card.querySelector('[data-f="newsub"]'); const name = inp.value.trim();
+    if (!name) return note($('appMsg'), 'اكتب اسم القسم الفرعي', 'err');
+    openCats.add(key);
+    return runCats(() => rest('subcategories', 'POST', { category_key: key, key: newKey('x'), name, sort_order: siblings.reduce((m, x) => Math.max(m, x.sort_order), 0) + 1 }), 'تمت إضافة القسم الفرعي «' + name + '».');
+  }
+  if (!sub) return;
+  if (act === 'subup' || act === 'subdown') return runCats(() => reorder(siblings, siblings.indexOf(sub), act === 'subup' ? -1 : 1, 'subcategories', (x) => 'id=eq.' + x.id));
+  if (act === 'subsave') {
+    const name = subRow.querySelector('[data-sf="name"]').value.trim();
+    if (!name) return note($('appMsg'), 'اسم القسم الفرعي مينفعش يبقى فاضي', 'err');
+    return runCats(() => rest('subcategories?id=eq.' + sub.id, 'PATCH', { name }), 'تم حفظ الاسم.');
+  }
+  if (act === 'subdel') {
+    const n = products.filter((p) => p.cat === key && p.sub === sub.key).length;
+    if (n) return note($('appMsg'), 'القسم الفرعي «' + sub.name + '» فيه ' + n + ' منتج. انقلهم لقسم فرعي تاني أو شيل القسم الفرعي منهم الأول.', 'err');
+    if (!confirm('حذف القسم الفرعي «' + sub.name + '»؟')) return;
+    return runCats(() => rest('subcategories?id=eq.' + sub.id, 'DELETE'), 'تم حذف القسم الفرعي.');
+  }
 });
 
 boot();
